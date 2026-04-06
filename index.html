@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shadow Fight: Final Saga Fixed</title>
+
+<style>
+:root {
+    --primary: #ff4d4d;
+    --magic: #4de6ff;
+    --glass: rgba(10, 10, 10, 0.96);
+    --border: rgba(255, 255, 255, 0.1);
+}
+
+body {
+    margin: 0;
+    background: #000;
+    color: #fff;
+    font-family: 'Inter', sans-serif;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+}
+
+#sidebar {
+    width: 280px;
+    background: #050505;
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 25px;
+    z-index: 100;
+}
+
+.side-btn {
+    background: #111;
+    border: 1px solid var(--border);
+    color: #fff;
+    padding: 14px;
+    margin-bottom: 12px;
+    cursor: pointer;
+    border-radius: 6px;
+}
+
+#game-wrapper {
+    flex-grow: 1;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+#hud {
+    position: absolute;
+    top: 20px;
+    width: 90%;
+    display: flex;
+    justify-content: space-between;
+    z-index: 10;
+}
+
+.hp-bar {
+    width: 300px;
+    height: 20px;
+    background: #222;
+    border: 2px solid #fff;
+}
+
+.hp-fill {
+    height: 100%;
+    background: var(--primary);
+    width: 100%;
+}
+
+.hidden { display: none !important; }
+
+canvas { background: #111; }
+
+</style>
+</head>
+
+<body>
+
+<div id="sidebar">
+    <h2>SHADOW SAGA</h2>
+</div>
+
+<div id="game-wrapper">
+    <div id="hud" class="hidden">
+        <div class="hp-bar"><div id="p-hp" class="hp-fill"></div></div>
+        <div class="hp-bar"><div id="e-hp" class="hp-fill"></div></div>
+    </div>
+
+    <canvas id="gameCanvas" width="850" height="500"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const weapons = {
+    'Fists': { dmg: 12, range: 50, color: '#333' },
+    'Katana': { dmg: 38, range: 100, color: '#fff' }
+};
+
+let equipped = 'Fists';
+
+class Fighter {
+    constructor(x, isPlayer) {
+        this.x = x;
+        this.y = 340;
+        this.isPlayer = isPlayer;
+        this.hp = 100;
+        this.vx = 0;
+        this.vy = 0;
+        this.dir = isPlayer ? 1 : -1;
+        this.isAttacking = false;
+        this.attackFrame = 0;
+
+        // ✅ PARADES
+        this.parry = false;
+        this.stunned = 0;
+    }
+
+    draw() {
+        ctx.save();
+        ctx.translate(this.x + 25, this.y + 60);
+
+        ctx.fillStyle = this.isPlayer ? 'blue' : 'red';
+
+        ctx.beginPath();
+        ctx.arc(0, -50, 15, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(0, -38);
+        ctx.lineTo(0, 20);
+        ctx.stroke();
+
+        // ✅ VISUEL PARADE
+        if (this.isPlayer && this.parry) {
+            ctx.strokeStyle = '#4de6ff';
+            ctx.beginPath();
+            ctx.arc(0, 0, 70, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+
+        ctx.restore();
+    }
+
+    update() {
+
+        // ✅ STUN
+        if (this.stunned > 0) {
+            this.stunned--;
+            this.vx = 0;
+            this.isAttacking = false;
+        }
+
+        this.x += this.vx;
+
+        if (this.y < 340) this.vy += 0.8;
+        else { this.y = 340; this.vy = 0; }
+
+        this.y += this.vy;
+
+        if (this.isAttacking) {
+            this.attackFrame++;
+            if (this.attackFrame > 12) {
+                this.isAttacking = false;
+                this.attackFrame = 0;
+            }
+        }
+    }
+}
+
+let p = new Fighter(100, true);
+let e = new Fighter(700, false);
+
+const keys = {};
+
+window.onkeydown = (v) => {
+    keys[v.code] = true;
+
+    if(v.code === 'KeyJ') {
+        p.isAttacking = true;
+        p.attackFrame = 0;
+    }
+
+    // ✅ PARADE
+    if(v.code === 'KeyR') {
+        p.parry = true;
+    }
+};
+
+window.onkeyup = (v) => {
+    keys[v.code] = false;
+
+    if(v.code === 'KeyR') {
+        p.parry = false;
+    }
+};
+
+function loop() {
+
+    ctx.clearRect(0,0,850,500);
+
+    if(keys['KeyA']) p.vx = -5;
+    else if(keys['KeyD']) p.vx = 5;
+    else p.vx = 0;
+
+    if(keys['KeyW'] && p.y === 340) p.vy = -14;
+
+    // AI simple
+    const dist = Math.abs(p.x - e.x);
+    e.dir = p.x > e.x ? 1 : -1;
+
+    if(dist > 100) e.vx = e.dir * 3;
+    else e.vx = 0;
+
+    if(!e.isAttacking && Math.random() < 0.02) e.isAttacking = true;
+
+    p.update();
+    e.update();
+
+    p.draw();
+    e.draw();
+
+    // ✅ ATTACK PLAYER
+    if(p.isAttacking && p.attackFrame === 6) {
+        if(Math.abs(p.x - e.x) < weapons[equipped].range) {
+            e.hp -= weapons[equipped].dmg / 2;
+        }
+    }
+
+    // ✅ ATTACK ENEMY + PARADE SYSTEM
+    if(e.isAttacking && e.attackFrame === 6) {
+
+        const w = weapons['Katana'];
+
+        if(Math.abs(p.x - e.x) < w.range) {
+
+            // PERFECT PARRY
+            if(p.parry && p.attackFrame === 0) {
+                e.stunned = 40;
+                e.hp -= 10;
+            }
+            // NORMAL PARRY
+            else if(p.parry) {
+                p.hp -= 2;
+            }
+            else {
+                p.hp -= 8;
+            }
+
+        }
+    }
+
+    document.getElementById('p-hp').style.width = p.hp + '%';
+    document.getElementById('e-hp').style.width = e.hp + '%';
+
+    requestAnimationFrame(loop);
+}
+
+loop();
+
+</script>
+</body>
+</html>
